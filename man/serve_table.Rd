@@ -34,6 +34,7 @@ This function should be used when the design is in the final form
 (or close to the final form). The table can only be formed when the
 variables can be reconciled, otherwise it will be a data frame with
 zero rows.
+A previously served table supplies its attached design.
 }
 \examples{
 design("Completely Randomised Design") \%>\%
