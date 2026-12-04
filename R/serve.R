@@ -5,6 +5,7 @@
 #' (or close to the final form). The table can only be formed when the
 #' variables can be reconciled, otherwise it will be a data frame with
 #' zero rows.
+#' A previously served table supplies its attached design.
 #'
 #' @inheritParams set_units
 #' @param label_nested The columns to show nested labels (if available). Tidyselect compatible.
@@ -67,7 +68,7 @@ serve_table <- function(.edibble = NULL, label_nested = NULL, fail = c("error", 
   }
 
   namesv <- prov$fct_names()
-  new_edibble(lout[namesv], .design = .edibble)
+  new_edibble(lout[namesv], .design = edbl_design(.edibble))
 }
 
 

@@ -77,3 +77,15 @@ test_that("serve", {
       allot_table(trt ~ plot, seed = 1)
   })
 })
+
+test_that("serving an allocated table keeps its design provenance", {
+  allocated <- design("Allocated table") %>%
+    set_units(unit = 4) %>%
+    set_trts(trt = 2) %>%
+    allot_table(trt ~ unit, order = "systematic")
+
+  expect_warning(served <- serve_table(allocated), NA)
+  expect_true(is_edibble_design(edbl_design(served)))
+  expect_equal(as_tibble(served), as_tibble(allocated))
+  expect_true(is.environment(activate_provenance(served)))
+})
