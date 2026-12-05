@@ -66,3 +66,51 @@ test_that("export with record", {
   expect_equal(dat[[6]], c(NA, NA, NA, NA, NA, NA, "B", NA))
 
 })
+
+test_that("export preserves nested labels and links records to the correct units", {
+  skip_if_not_installed("openxlsx2")
+
+  cases <- list(
+    list(nested = c("row", "col"), rows = seq_len(12), levels = c(6, 4, 12)),
+    list(nested = c("row", "col", "plate"), rows = seq_len(12), levels = c(6, 4, 12)),
+    list(nested = c("row", "col", "plate"), rows = c(12, 7, 8, 1, 2, 5), levels = c(4, 4, 6))
+  )
+
+  for (case in cases) {
+    des <- design("Nested recordings") |>
+      set_units(tray = 2,
+                col = nested_in(tray, 2),
+                row = nested_in(tray, 3),
+                plate = nested_in(tray, crossed_by(col, row))) |>
+      set_trts(sampling_points = c("0", "3"), genotype = 2) |>
+      allot_table(sampling_points:genotype ~ plate,
+                  label_nested = all_of(case$nested), seed = 81) |>
+      set_rcrds(nodule_number = plate, y = plate) |>
+      expect_rcrds(nodule_number >= 0L, factor(y, levels = c("yes", "no")))
+
+    des <- des[case$rows, ]
+    file <- tempfile(fileext = ".xlsx")
+    suppressMessages(export_design(des, file = file))
+    data <- openxlsx2::read_xlsx(file, sheet = "Data", show_formula = TRUE)
+    plates <- openxlsx2::read_xlsx(file, sheet = "Data.plate")
+    variables <- openxlsx2::read_xlsx(file, sheet = "Variables")
+    rows <- match(paste(data$tray, data$plate), paste(plates$tray, plates$plate))
+
+    expect_false(anyNA(rows))
+    expect_identical(data$row, plates$row[rows])
+    expect_identical(data$col, plates$col[rows])
+    expect_equal(variables$nlevels[match(c("row", "col", "plate"), variables$variable)],
+                 case$levels)
+    expect_identical(variables$record[match(c("nodule_number", "y"), variables$variable)],
+                     c("integer", "factor"))
+    expect_identical(variables$value[match(c("nodule_number", "y"), variables$variable)],
+                     c(">= 0", "yes"))
+
+    for (record in c("nodule_number", "y")) {
+      col <- match(record, names(plates))
+      cells <- vapply(rows + 1L, function(row) openxlsx2::wb_dims(from_row = row, from_col = col),
+                      character(1))
+      expect_identical(as.character(data[[record]]), paste0("Data.plate!", cells))
+    }
+  }
+})
