@@ -82,12 +82,12 @@ export_design <- function(.data,
                        protect = TRUE,
                        properties = protect_properties)
 
-  write_data_sheet(wb, sheet_names[-c(1, 2, length(sheet_names))], prov,
-                   as_tibble(.data), table_style, hide_treatments)
+  data <- as_tibble(.data)
+  unit_rows <- write_data_sheet(wb, sheet_names[-c(1, 2, length(sheet_names))], prov,
+                                data, table_style, hide_treatments)
 
 
-  write_grand_data_sheet(wb, sheet_names[2], prov,
-                         as_tibble(.data), table_style)
+  write_grand_data_sheet(wb, sheet_names[2], prov, data, table_style, unit_rows)
 
   wb$protect_worksheet(sheet = sheet_names[2],
                        protect = TRUE,
@@ -196,22 +196,35 @@ add_creator <- function(wb, authors) {
 
 
 write_data_sheet <- function(wb, sheet_names, prov, data, table_style, hide_treatments) {
+  unit_rows <- vector("list", length(sheet_names))
+  names(unit_rows) <- names(sheet_names)
+  nested <- names(data)[map_lgl(data, function(x) !is_null(attr(x, "label-non-nested", exact = TRUE)))]
+  level_nodes <- prov$lvl_nodes
+
   for(iunit in seq_along(sheet_names)) {
+    sheet_data <- data
     if(prov$rcrd_exists(abort = FALSE)) {
-      uid <- prov$fct_id(name = names(sheet_names)[iunit])
-      data <- as_tibble.edbl_table(prov$serve_units(id = uid, return = "value"))
+      uname <- names(sheet_names)[iunit]
+      uid <- prov$fct_id(name = uname)
+      sheet_data <- as_tibble.edbl_table(prov$serve_units(id = uid, return = "value"))
+      for(unit in intersect(nested, names(sheet_data))) {
+        levels <- level_nodes[[as.character(prov$fct_id(name = unit))]]
+        sheet_data[[unit]] <- levels$label[match(sheet_data[[unit]], levels$value)]
+      }
+      unit_rows[[uname]] <- sheet_data
       if(prov$trt_exists(abort = FALSE) && !hide_treatments) {
         trts <- as_tibble.edbl_table(prov$serve_trts(id = prov$fct_id_parent(id = uid, role = "edbl_trt"),
                                                      return = "value"))
-        data <- cbind(data, trts)
+        sheet_data <- cbind(sheet_data, trts)
       }
       rids <- prov$fct_id_parent(id = uid, role = "edbl_rcrd")
       for(rid in rids) {
-        data[[prov$fct_names(id = rid)]] <- NA
+        sheet_data[[prov$fct_names(id = rid)]] <- NA
       }
     }
-    write_data_table(wb, sheet_names[iunit], data, table_style)
+    write_data_table(wb, sheet_names[iunit], sheet_data, table_style)
   }
+  unit_rows
 }
 
 write_data_table <- function(wb, sheet, data, table_style) {
@@ -230,16 +243,33 @@ write_data_table <- function(wb, sheet, data, table_style) {
 }
 
 
-write_grand_data_sheet <- function(wb, sheet_name, prov, data, table_style)  {
+unit_label_columns <- function(data, prov, id) {
+  unit <- prov$fct_names(id = id)
+  if(is_null(attr(data[[unit]], "label-non-nested", exact = TRUE))) {
+    return(unit)
+  }
+
+  # Nested labels can repeat across units with different ancestors.
+  ancestors <- prov$fct_id_ancestor(id = id, role = "edbl_unit")
+  intersect(c(unit, prov$fct_names(id = ancestors)), names(data))
+}
+
+write_grand_data_sheet <- function(wb, sheet_name, prov, data, table_style, unit_rows)  {
   if(prov$rcrd_exists(abort = FALSE)) {
     map_rcrd_to_unit <- prov$mapping("edbl_rcrd", "edbl_unit")
     for(rid in as.numeric(names(map_rcrd_to_unit))) {
       rname <- prov$fct_names(id = rid)
-      uname <- prov$fct_names(id = map_rcrd_to_unit[as.character(rid)])
+      uid <- map_rcrd_to_unit[as.character(rid)]
+      uname <- prov$fct_names(id = uid)
       dname <- data_sheet_name(uname)
       df <- wb$to_df(sheet = dname)
       col <- match(rname, names(df))
-      rows <- match(data[[uname]], df[[uname]])
+      keys <- unit_label_columns(data, prov, uid)
+      sheet_keys <- unit_rows[[uname]][keys]
+      rows <- vctrs::vec_match(data[keys], sheet_keys)
+      if(anyNA(rows) || anyDuplicated(sheet_keys)) {
+        cli::cli_abort("Cannot match records to distinct units in {.field {uname}}.")
+      }
       data[[rname]] <- paste0(dname, "!", map_chr(rows, function(row) openxlsx2::wb_dims(row + 1L, col)))
       class(data[[rname]]) <- c(class(data[[rname]]), "formula")
     }
@@ -263,8 +293,12 @@ write_variables_sheet <- function(wb, sheet_name, prov, data) {
                      id <- prov$fct_id(name = var)
                      role <- prov$fct_role(id = id)
                      if(role == "edbl_rcrd") {
-                       uid <- prov$mapping_to_unit(id = id)
-                       var <- prov$fct_names(id = uid)
+                       id <- prov$mapping_to_unit(id = id)
+                       role <- "edbl_unit"
+                     }
+                     if(role == "edbl_unit") {
+                       keys <- unit_label_columns(data, prov, id)
+                       return(nrow(unique(data[keys])))
                      }
                      length(unique(data[[var]]))
                    }),

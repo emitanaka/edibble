@@ -5,6 +5,7 @@ Bug fixes
 
 * Factor inputs were displayed integers. Fixed so this does not happen.
 * S3 methods are exported.
+* Excel exports preserve nested unit labels and link records to each distinct unit (#73).
 
 Improvements
 
