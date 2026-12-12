@@ -27,11 +27,24 @@ distinct for the latter but not for the former.
 \details{
 Currently when specifying conditional treatment, only character vectors
 are accepted on the RHS.
+
+Numeric selectors in \code{nested_in()} index the distinct parent levels across
+the design. If the parent is itself nested, the positions continue across
+blocks. Use a vector of positions to repeat a child count across blocks.
+Parent levels that match no formula have no children.
 }
 \examples{
 design("Split-Plot Design | Split-Unit Design") \%>\%
   set_units(mainplot = 60,
             subplot = nested_in(mainplot, 10))
+
+design("Unequal row counts") \%>\%
+  set_units(block = 3,
+            subblock = nested_in(block, 2),
+            row = nested_in(subblock,
+                            c(1, 3, 5) ~ 24,
+                            c(2, 4, 6) ~ 26)) \%>\%
+  serve_table()
 }
 \seealso{
 See \code{\link[=set_units]{set_units()}} for examples of how to use this.

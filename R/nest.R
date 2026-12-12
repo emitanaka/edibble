@@ -11,12 +11,25 @@
 #' left-hand side corresponds to the name of the level (or the level number) of `x`
 #' and the right-hand side is an integer specifying the number of levels nested under the
 #' corresponding levels.
+#' @details
+#' Numeric selectors in `nested_in()` index the distinct parent levels across
+#' the design. If the parent is itself nested, the positions continue across
+#' blocks. Use a vector of positions to repeat a child count across blocks.
+#' Parent levels that match no formula have no children.
 #' @seealso See [set_units()] for examples of how to use this.
 #' @return A nested level.
 #' @examples
 #' design("Split-Plot Design | Split-Unit Design") %>%
 #'   set_units(mainplot = 60,
 #'             subplot = nested_in(mainplot, 10))
+#'
+#' design("Unequal row counts") %>%
+#'   set_units(block = 3,
+#'             subblock = nested_in(block, 2),
+#'             row = nested_in(subblock,
+#'                             c(1, 3, 5) ~ 24,
+#'                             c(2, 4, 6) ~ 26)) %>%
+#'   serve_table()
 #' @export
 nested_in <- function(x, ...) {
   top <- caller_env()$.top_env
