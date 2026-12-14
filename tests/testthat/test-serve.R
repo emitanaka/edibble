@@ -77,3 +77,19 @@ test_that("serve", {
       allot_table(trt ~ plot, seed = 1)
   })
 })
+
+test_that("serving crossed units preserves parent order and repeated levels", {
+  served <- design() |>
+    set_units(day = c("morning", "afternoon"),
+              row = c("A", "B"),
+              column = 1:3,
+              well = crossed_by(row, column),
+              sample = crossed_by(day, well)) |>
+    serve_table()
+
+  expect_equal(nrow(served), 12)
+  expect_equal(as.character(served$day), rep(c("morning", "afternoon"), 6))
+  expect_equal(as.character(served$row), rep(c("A", "B"), each = 2, times = 3))
+  expect_equal(as.character(served$column), rep(as.character(1:3), each = 4))
+  expect_equal(as.character(served$well), rep(paste0("well", 1:6), each = 2))
+})
