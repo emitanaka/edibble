@@ -1175,7 +1175,19 @@ Provenance <- R6::R6Class("Provenance",
 
                               cid <- out[[as.character(children_id[1])]]
                               pid <- sub_lnodes[[as.character(iunit)]]$id
-                              cid_to_pid <- map_int(cid, function(id) sub_ledges$from[sub_ledges$to == id & sub_ledges$from %in% pid])
+                              # Select this parent's edges once, then preserve the order and repeats in cid.
+                              edge_from <- sub_ledges$from
+                              edge_to <- sub_ledges$to
+                              parent_edges <- which(edge_from %in% pid & edge_to %in% cid)
+                              child_ids <- edge_to[parent_edges]
+                              parent_rows <- match(cid, child_ids)
+                              if(anyNA(parent_rows) || anyDuplicated(child_ids) || anyNA(edge_to) ||
+                                 !is.integer(edge_from) || is.object(edge_from) || is.object(edge_to)) {
+                                # Retain the scalar lookup's validation for irregular edges.
+                                cid_to_pid <- map_int(cid, function(id) edge_from[edge_to == id & edge_from %in% pid])
+                              } else {
+                                cid_to_pid <- stats::setNames(edge_from[parent_edges[parent_rows]], names(cid))
+                              }
                               out[[as.character(iunit)]] <- cid_to_pid
                             }
                           }
